@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/config.php';
 
+// wajib login jeung role admin meh user biasa teu bisa ngahapus data
+wajib_admin();
+
 // pengmanan metode kirim data: ngahapus wajib liwat POST meh teu bisa ditembak langsung ti URL
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     $_SESSION['pesan_error'] = "Akses ditolak! Penghapusan harus melalui tombol konfirmasi hapus.";

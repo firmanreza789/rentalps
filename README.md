@@ -1,75 +1,66 @@
-# PlayZone Rental PlayStation
+# Rental PS Firman
 
-Aplikas manajemen inventaris dan pemantauan stasiun rental PlayStation berbasis PHP 8 Native (PDO) dan MySQL. Proyek ini dibuat untuk mencatat daftar unit konsol, memantau status ketersediaan meja bermain secara real-time, serta mengelola tarif sewa per jam berdasarkan kategori konsol.
+Web sederhana buat ngelola data rental PlayStation pakai PHP 8 native (PDO) dan MySQL. Sengaja dibuat polos pakai CSS biasa tanpa framework supaya kodenya gampang dibaca dan enteng pas dibuka di lokal ataupun hosting.
 
-Setiap unt stasiun yang terdaftar terhubung langsung dengan kategori konsol melalui relasi database. Pengelola dapat memantau ringkasan jumlah unit yang tersedia, sedang dimainkan, maupun dalam perbaikan (maintenance), serta memperbarui status operasional stasiun dengan cepat melalui antarmuka dasbor.
+Di web ini sudah ada CRUD data unit PS, pencarian, filter status, sampai halaman login yang misahin akses antara `admin` dan `user` biasa.
 
-## Fitur Utama
+## Fitur di Dalam Web
 
-### Halaman Dasbor & Daftar Unit (`index.php`)
-- Menampilkan kartu statistik ringkasan jumlah total unit, unit berstatus `Tersedia`, `Sedang Main`, dan `Maintenance`.
-- Menampilkan tabel inventaris unit rental dari hasil `INNER JOIN` antara tabel `unit_rental` dan `kategori_konsol`.
-- Filter berdasarkan status ketersediaan dan pencarian kata kunci (kode unit atau nama stasiun) menggunakan metode `GET`.
+### Login, Daftar Akun, dan Logout (`login.php`, `register.php`, `logout.php`)
+Halaman utama tidak bisa dibuka sebelum login dulu. Password tidak pernah disimpan polos di database, semuanya di-hash pakai `password_hash()` lalu dicek pakai `password_verify()` pas masuk. Kalau ada yang salah password sampai 5 kali berturut-turut, form login otomatis ketahan selama 60 detik. Untuk yang belum punya akun, tinggal daftar di `register.php` dan otomatis dapat role `user`, sekalian cek format email pakai `filter_var()`. Pas klik Logout, semua data session langsung dibersihkan pakai `session_unset()` dan `session_destroy()`.
 
-### Halaman Tambah Unit (`tambah.php`)
-- Formulir pendaftaran unit stasiun baru dengan pilihan kategori konsol dinamis dari database.
-- Validasi kelengkapan input dan pemeriksaan keunikan `kode_unit` agar tidak ada kode stasiun yang ganda.
+### Daftar Unit PS (`index.php`)
+Tabel utama mengambil data gabungan dari `unit_rental` dan `kategori_konsol` lewat query `INNER JOIN`, jadi nama konsol dan tarif sewanya langsung tampil bareng. Di bagian atas ada hitungan ringkas total unit, kolom cari, sama filter status (`Tersedia`, `Sedang Main`, `Maintenance`). Kalau login sebagai `admin`, tombol tambah, edit, dan hapus akan muncul semua. Beda dengan `user` biasa yang cuma bisa lihat daftar dan ngecek unit mana yang lagi kosong.
 
-### Halaman Edit Unit (`edit.php`)
-- Menapilkan *pre-filled form* berdasarkan `id_unit` untuk memperbarui kode unit, nama stasiun, kategori konsol, jumlah stik, kondisi fisik, status operasional (`Tersedia`, `Sedang Main`, `Maintenance`), serta catatan tambahan.
-- Validasi pencegahan duplikasi kode unit terhadap stasiun lain.
+### Tambah dan Edit Data (`tambah.php`, `edit.php`)
+Khusus buat `admin`. Kalau akun `user` nekat buka URL `tambah.php` atau `edit.php` secara langsung, sistem bakal nolak dan ngebalikin ke `index.php`. Di `tambah.php` ada pengecekan kode unit biar tidak ada yang kembar, sementara `edit.php` langsung ngisi form otomatis dari data lama sesuai `id_unit`. Input angka kayak jumlah stik dan pilihan kategori dicek dulu pakai `filter_var()`.
 
-### Halaman Kategori Konsol (`kategori.php`)
-- Mengelola data master tipe konsol beserta tarif sewa per jam dan deskripsi fasilitas.
-- Menampilkan jumlah unit yang terhubung pada setiap kategori menggunakan query `LEFT JOIN` dan `COUNT()`.
-- Menerapkan proteksi integritas relasi (`ON DELETE RESTRICT`) yang menolak penghapusan kategori apabila masih digunakan oleh unit aktif.
+### Hapus Data (`hapus.php` & `footer.php`)
+Tombol hapus tidak langsung buang data begitu diklik. Kotak konfirmasi muncul dulu di tengah layar, baru setelah dikonfirmasi datanya dikirim lewat `POST` ke `hapus.php`.
 
-### Penghapusan Unit (`hapus.php` & `footer.php`)
-- Penghapusa data unit dilengkapi dialog modal konfirmasi interaktif dan dieksekusi menggunakan metode `POST`.
-
-## Struktur Direktori
+## Susunan File
 
 ```text
 .
 ├── assets/
-│   └── style.css    
-├── 244242008.sql          
-├── config.php             
-├── database.sql           
-├── edit.php               
-├── erd_rental_ps.png      
-├── footer.php             
-├── hapus.php              
-├── header.php             
-├── index.php              
-├── kategori.php           
-└── tambah.php             
+│   └── style.css
+├── 244242008.sql
+├── config.php
+├── edit.php
+├── erd_rental_ps.png
+├── footer.php
+├── hapus.php
+├── header.php
+├── index.php
+├── login.php
+├── logout.php
+├── register.php
+└── tambah.php
 ```
 
-## Skema Database (244242008)
+## Database (`244242008`)
 
-Database terdiri dari dua tabel yang berelasi *One-to-Many*:
-- **`kategori_konsol` (Tabel Induk)**: menyimpan `id_kategori`, `nama_kategori`, `tarif_per_jam`, dan `deskripsi`.
-- **`unit_rental` (Tabel Anak)**: menyimpan `id_unit`, `kode_unit`, `nama_station`, `id_kategori` (*Foreign Key* `ON DELETE RESTRICT` & `ON UPDATE CASCADE`), `jumlah_stik`, `kondisi`, `status`, `catatan`, dan `created_at`.
+File `244242008.sql` berisi 3 tabel:
+- `kategori_konsol`: tabel induk untuk jenis PS, tarif per jam, dan deskripsi singkat.
+- `unit_rental`: tabel data unit/penyewa PS yang terhubung ke `kategori_konsol` lewat foreign key `id_kategori` (`ON DELETE RESTRICT` dan `ON UPDATE CASCADE`).
+- `users`: nyimpen akun login (`username`, `email`, `password` hasil hash, dan `role`).
 
-## Cara Menjalankan di Lokal (XAMPP / Laragon)
+Akun bawaan di file SQL:
+- Admin: `firman` / `firman123`
+- User: `reza` / `reza123`
 
-1. Pastikan modul **Apache** dan **MySQL** sudah berjalan di XAMPP atau Laragon.
-2. Simpan folder proyek ini di dalam direktori `htdocs` (XAMPP) atau `www` (Laragon), misalnya `C:\xampp\htdocs\rental_ps\`.
-3. Buka `http://localhost/phpmyadmin`, pilih tab **Import**, lalu impor file `244242008.sql` (atau `database.sql`). File ini otomatis membuat database `244242008` beserta kedua tabel dan data awalnya.
-4. File `config.php` sudah dikonfigurasi untuk mendeteksi `localhost` secara otomatis dengan pengaturan:
-   - **Host**: `localhost`
-   - **Database**: `244242008`
-   - **User**: `root`
-   - **Password**: *(kosong)*
-5. Buka aplikasi melalui browser:
-   - **Halaman Dasbor Utama**: `http://localhost/rental_ps/index.php`
-   - **Halaman Tambah Unit**: `http://localhost/rental_ps/tambah.php`
-   - **Halaman Kategori Konsol**: `http://localhost/rental_ps/kategori.php`
+## Cara Jalanin di Lokal (XAMPP)
 
-## Catatan Keamanan & Teknis
+1. Nyalain Apache sama MySQL di XAMPP Control Panel.
+2. Taruh folder proyek di `C:\xampp\htdocs\rental_ps\`.
+3. Buka `http://localhost/phpmyadmin`, masuk ke tab **Import**, lalu pilih file `244242008.sql`. Database `244242008` beserta tabel dan isi awalnya bakal kebikin otomatis.
+4. Di `config.php`, koneksi ke `localhost` sudah diatur otomatis (user `root`, password kosong, database `244242008`).
+5. Buka browser lalu masuk ke `http://localhost/rental_ps/login.php`.
 
-- Kabeh quey yang menerima input pengguna atau parameter URL menggunakan **PDO Prepared Statements** (`prepare()` dan `execute()`) dengan opsi `PDO::ATTR_EMULATE_PREPARES => false`.
-- Seluruh output variabel pada HTML dibungkus fungsi `htmlspecialchars()` dengan `ENT_QUOTES` dan `UTF-8` untuk mencegah celah XSS (*Cross-Site Scripting*).
-- Setiap aksi `POST` (Create, Update, Delete) menerapkan pola *Post/Redirect/Get* (PRG) disertai notifikasi *session flash message* agar tidak terjadi duplikasi pengiriman data saat halaman dimuat ulang.
-- Kegagalan koneksi atau kesalahan query ditangkap menggunakan blok `try-catch` (`PDOException`) dan dicatat ke dalam file `logs/db_error.log` tanpa menampilkan pesan error teknis mentah ke layar pengguna.
+## Catatan Keamanan
+
+- Semua query yang nerima input dari form atau URL pakai PDO prepared statement (`prepare()` dan `execute()`) dengan `PDO::ATTR_EMULATE_PREPARES => false`.
+- Tiap teks dari database yang dicetak ke HTML dilewatkan ke fungsi `e()` (`htmlspecialchars` pakai `ENT_QUOTES` dan `UTF-8`) buat cegah XSS.
+- Input angka dan email divalidasi di sisi PHP memakai `filter_var()`.
+- Hapus data wajib lewat `POST` dan cuma bisa dijalankan kalau login sebagai `admin`.
+- Error database tidak ditampilkan mentah ke layar, tapi dicatat ke error log PHP.

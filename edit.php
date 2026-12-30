@@ -1,6 +1,9 @@
 <?php
+// wajib login jeung role admin samemeh ngedit data
+require_once __DIR__ . '/config.php';
+wajib_admin();
+
 $page_title = "Edit Data Rental PS";
-require_once __DIR__ . '/header.php';
 
 // cokot id unit ti URL terus pastikeun beneran angka bulat
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
@@ -14,6 +17,9 @@ $pdo = get_db();
 $err = '';
 $listKat = [];
 $data = null;
+
+$daftarKondisi = ['Sangat Bagus', 'Bagus', 'Cukup', 'Perlu Servis'];
+$daftarStatus  = ['Tersedia', 'Sedang Main', 'Maintenance'];
 
 if ($pdo) {
     try {
@@ -44,7 +50,7 @@ $kondisi = $data['kondisi'] ?? 'Bagus';
 $status  = $data['status'] ?? 'Tersedia';
 $catatan = $data['catatan'] ?? '';
 
-// proses update pas tombol simpan perubahan diteken
+// proses update pas tombol simpan perubahan diteken (samemeh header.php meh redirect aman)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $kode    = trim($_POST['kode_unit'] ?? '');
     $nama    = trim($_POST['nama_station'] ?? '');
@@ -54,15 +60,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status  = trim($_POST['status'] ?? 'Tersedia');
     $catatan = trim($_POST['catatan'] ?? '');
 
-    if ($kode === '' || $nama === '' || $idKat === '') {
+    // pariksa input angka make filter_var() meh teu salah tipe data
+    $idKatValid = filter_var($idKat, FILTER_VALIDATE_INT);
+    $stikValid  = filter_var($stik, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 8]]);
+
+    if ($kode === '' || $nama === '' || $idKatValid === false) {
         $err = "Kode Unit, Nama Penyewa/Station, dan Tipe Konsol tidak boleh kosong!";
-    } elseif ((int)$stik < 1) {
-        $err = "Jumlah stik minimal harus 1!";
+    } elseif ($stikValid === false) {
+        $err = "Jumlah stik harus berupa angka antara 1 sampai 8!";
+    } elseif (!in_array($kondisi, $daftarKondisi, true) || !in_array($status, $daftarStatus, true)) {
+        $err = "Pilihan kondisi atau status tidak valid!";
     } elseif ($pdo) {
         try {
             // pariksa bisi kode unitna bentrok jeung unit sejen (kecualikeun id_unit nu lagi diedit ieu)
             $cek = $pdo->prepare("SELECT COUNT(*) FROM unit_rental WHERE kode_unit = :kode AND id_unit != :id");
-            $cek->execute([':kode' => $kode, ':id' => $id]);
+            $cek->execute([':kode' => strtoupper($kode), ':id' => $id]);
 
             if ($cek->fetchColumn() > 0) {
                 $err = "Kode Unit '{$kode}' sudah dipakai oleh unit lain!";
@@ -82,8 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $upd->execute([
                     ':kode'    => strtoupper($kode),
                     ':nama'    => $nama,
-                    ':id_kat'  => (int)$idKat,
-                    ':stik'    => (int)$stik,
+                    ':id_kat'  => $idKatValid,
+                    ':stik'    => $stikValid,
                     ':kondisi' => $kondisi,
                     ':status'  => $status,
                     ':catatan' => $catatan,
@@ -100,23 +112,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+require_once __DIR__ . '/header.php';
 ?>
 
 <h2>Edit Data Rental PS</h2>
 
 <?php if ($err !== ''): ?>
-    <div class="pesan-error"><?= htmlspecialchars($err); ?></div>
+    <div class="pesan-error"><?= e($err); ?></div>
 <?php endif; ?>
 
-<form method="POST" action="edit.php?id=<?= $id; ?>">
+<form method="POST" action="edit.php?id=<?= (int)$id; ?>">
     <div class="form-grup">
         <label for="kode_unit">Kode Unit *</label>
-        <input type="text" id="kode_unit" name="kode_unit" required value="<?= htmlspecialchars($kode); ?>">
+        <input type="text" id="kode_unit" name="kode_unit" required value="<?= e($kode); ?>">
     </div>
 
     <div class="form-grup">
         <label for="nama_station">Nama Penyewa / Station *</label>
-        <input type="text" id="nama_station" name="nama_station" required value="<?= htmlspecialchars($nama); ?>">
+        <input type="text" id="nama_station" name="nama_station" required value="<?= e($nama); ?>">
     </div>
 
     <div class="form-grup">
@@ -124,8 +138,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <select id="id_kategori" name="id_kategori" required>
             <option value="">-- Pilih Tipe Konsol --</option>
             <?php foreach ($listKat as $kat): ?>
-                <option value="<?= $kat['id_kategori']; ?>" <?= $idKat == $kat['id_kategori'] ? 'selected' : ''; ?>>
-                    <?= htmlspecialchars($kat['nama_kategori']); ?> (<?= format_rupiah($kat['tarif_per_jam']); ?>/jam)
+                <option value="<?= (int)$kat['id_kategori']; ?>" <?= $idKat == $kat['id_kategori'] ? 'selected' : ''; ?>>
+                    <?= e($kat['nama_kategori']); ?> (<?= format_rupiah($kat['tarif_per_jam']); ?>/jam)
                 </option>
             <?php endforeach; ?>
         </select>
@@ -133,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <div class="form-grup">
         <label for="jumlah_stik">Jumlah Stik</label>
-        <input type="number" id="jumlah_stik" name="jumlah_stik" min="1" max="8" value="<?= htmlspecialchars($stik); ?>">
+        <input type="number" id="jumlah_stik" name="jumlah_stik" min="1" max="8" value="<?= e($stik); ?>">
     </div>
 
     <div class="form-grup">
@@ -157,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <div class="form-grup">
         <label for="catatan">Catatan</label>
-        <input type="text" id="catatan" name="catatan" value="<?= htmlspecialchars($catatan); ?>">
+        <input type="text" id="catatan" name="catatan" value="<?= e($catatan); ?>">
     </div>
 
     <button type="submit" class="btn btn-biru">Simpan Perubahan</button>

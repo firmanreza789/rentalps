@@ -1,5 +1,5 @@
 <?php
-// ngajalanken session meh bisa nyimpen notifikasi sementara (flash message)
+// ngajalanken session di baris pangluhurna samemeh HTML kaluar meh teu kena error "headers already sent"
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -23,7 +23,7 @@ if ($isLocal) {
     define('DB_PASS', 'XGgr6hQvD9OzQKpQXNyA');
 }
 
-// opsi kaamanaan PDO, emulate prepares dipareuman meh aman tina SQL Injection
+// opsi kaamanaan PDO, emulate prepares dipareuman meh query jeung data dipisah langsung ku MySQL
 define('PDO_OPTIONS', [
     PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -96,6 +96,18 @@ function siapkan_db_awal() {
             ) ENGINE=InnoDB;
         ");
 
+        // tabel users buat login jeung beda role admin atawa user
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS users (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                username VARCHAR(50) NOT NULL UNIQUE,
+                email VARCHAR(100) NOT NULL UNIQUE,
+                password VARCHAR(255) NOT NULL,
+                role ENUM('admin', 'user') NOT NULL DEFAULT 'user',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB;
+        ");
+
         // lebetkeun data sampel awal meh webna langsung aya isian (2 contoh heula)
         $pdo->exec("
             INSERT INTO kategori_konsol (id_kategori, nama_kategori, tarif_per_jam, deskripsi) VALUES
@@ -111,8 +123,50 @@ function siapkan_db_awal() {
             ('PS4-01', 'Reza', 2, 2, 'Bagus', 'Tersedia', 'Siap dipakai')
             ON DUPLICATE KEY UPDATE kode_unit=VALUES(kode_unit);
         ");
+
+        // akun demo awal: password wajib di-hash pake password_hash, dilarang nyimpen plain-text
+        $stmtUser = $pdo->prepare("
+            INSERT INTO users (username, email, password, role)
+            VALUES (:u, :e, :p, :r)
+            ON DUPLICATE KEY UPDATE username = VALUES(username)
+        ");
+        $stmtUser->execute([
+            ':u' => 'firman',
+            ':e' => 'firman@rentalps.local',
+            ':p' => password_hash('firman123', PASSWORD_DEFAULT),
+            ':r' => 'admin',
+        ]);
+        $stmtUser->execute([
+            ':u' => 'reza',
+            ':e' => 'reza@rentalps.local',
+            ':p' => password_hash('reza123', PASSWORD_DEFAULT),
+            ':r' => 'user',
+        ]);
     } catch (PDOException $e) {
         error_log("Init DB Error: " . $e->getMessage());
+    }
+}
+
+// fungsi sanitasi output HTML meh karakter <, >, ", ' aman teu jadi script XSS
+function e($teks) {
+    return htmlspecialchars((string)($teks ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+// cek heula geus login acan, lamun acan balikkeun ka halaman login
+function wajib_login() {
+    if (($_SESSION['status'] ?? '') !== 'login') {
+        header("Location: login.php?pesan=belum_login");
+        exit;
+    }
+}
+
+// cek role admin, meh user biasa teu bisa nambah, ngedit, atawa ngahapus data
+function wajib_admin() {
+    wajib_login();
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        $_SESSION['pesan_error'] = "Akses ditolak! Halaman ini khusus untuk admin.";
+        header("Location: index.php");
+        exit;
     }
 }
 
